@@ -1,0 +1,52 @@
+# 版本控制与 IDE
+.git
+.gitignore
+.idea
+.vscode
+
+# Python 虚拟环境与缓存
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+*.egg-info
+
+# 本地数据与运行时产物（镜像内不携带，运行时用 volume / env 注入）
+data
+server.log
+*.log
+*.db
+
+# 测试与文档（不影响运行）
+tests
+docs
+
+# 蓝湖 MCP：容器内启用（同容器打包），但排除其 Windows venv / .env 密钥 / 缓存 / 测试 / 截图
+lanhu-mcp/venv
+lanhu-mcp/.env
+lanhu-mcp/__pycache__
+lanhu-mcp/tests
+lanhu-mcp/images
+lanhu-mcp/.git
+lanhu-mcp/data
+
+# 本助手工作记忆（绝不入镜像）
+.workbuddy
+
+# 第三方 vendored 技能与草稿文件（不进镜像）
+vendor/
+insp.txt
+c.txt
+d.txt
+test_taiwu.db
+
+# 密钥：.env 不打进镜像（运行时由 compose env_file / environment 注入）
+.env
+.env.local
+
+# 已在镜像内显式 COPY 的文件无需重复扫描
+Dockerfile
+docker-compose.yml
+.dockerignore

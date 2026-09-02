@@ -1,0 +1,99 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# 虚拟环境
+.venv/
+venv/
+env/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 环境变量（不入库）
+.env
+.env.local
+.env.*.local
+
+# 测试
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# 数据库
+*.db
+*.sqlite3
+
+# 日志
+logs/
+*.log
+
+# 构建产物
+*.spec
+
+# 工具缓存
+.ruff_cache/
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# 预设账号（含密码哈希，不入库）
+data/accounts.json
+
+# 上传的附件（用户文件，不入库）
+data/uploads/
+
+# 向量库（Qdrant 本地嵌入模式落盘目录，不入库）
+data/qdrant/
+
+# ===== 隐私 / 内部信息（严禁入库）=====
+# 项目内部工作记忆（含密钥、内网 IP、内部约定）
+.workbuddy/
+
+# 蓝湖 MCP 子项目：源码保留用于镜像构建，仅排除私有部分（Cookie / 聊天记录 / venv）
+lanhu-mcp/.env
+lanhu-mcp/data/
+lanhu-mcp/venv/
+lanhu-mcp/__pycache__/
+lanhu-mcp/.pytest_cache/
+
+# 第三方 vendored 技能（diagram-design，不入库；部署时按需放置）
+# 注意：仅排除仓库根目录下的 vendor/（含 diagram-design 克隆）；
+# 前端依赖 static/vendor/（marked / DOMPurify 等 Markdown 渲染库）必须入库，否则干净克隆后前端 Markdown 渲染失效。
+/vendor/
+
+# 运行时数据（聊天记录 / 知识库 / 上传附件 / Qdrant 落盘）
+data/
+
+# 草稿 / 调试文件
+insp.txt
+c.txt
+d.txt
+test_taiwu.db
+
+# MCP npm 缓存（Windows 本地运行生成）
+.mcp-npm-cache/

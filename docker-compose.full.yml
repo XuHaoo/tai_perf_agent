@@ -1,0 +1,80 @@
+# taiwu_perf_agent 一体化部署（全量栈）：app + MySQL + Qdrant
+#
+# 适用：全新机器（尚无 mysql/qdrant 容器）想一条命令拉起整套。
+# 若 mysql/qdrant 已作为独立容器常驻运行，请改用 docker-compose.yml（仅 app 单服务）。
+#
+# 用法：
+#   docker compose -f docker-compose.full.yml up -d --build
+#   docker compose -f docker-compose.full.yml down
+#
+# 说明：
+# - mysql/qdrant 仅在 compose 内部网络互通，不暴露宿主机端口（避免与已有独立容器冲突）；
+#   app 通过服务名 mysql / qdrant 访问它们。
+# - app 复用项目根 .env 读取密钥（BAILIAN_API_KEY 等），再用 environment 覆盖 DB/Qdrant
+#   连接为服务名，并强制 DATABASE_URL="" 使 DB_* 拆分字段生效。
+# - 蓝湖 MCP：镜像内已打包 lanhu-mcp + Chromium，默认关闭，可在 environment 设 LANHU_MCP_ENABLED=true 启用。
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: taiwu-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-changeme}
+      MYSQL_DATABASE: appdb
+    # 不映射宿主机端口：仅 compose 内部网络可访问（避免与宿主已存在的 mysql 容器抢 3307）
+    # 如需宿主访问，取消注释下一行（注意端口冲突）：
+    # ports: ["3307:3306"]
+    volumes:
+      - taiwu_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-changeme}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: taiwu-qdrant
+    restart: unless-stopped
+    # ports: ["6333:6333", "6334:6344"]   # 如需宿主访问取消注释
+    volumes:
+      - taiwu_qdrant_data:/qdrant/storage
+
+  app:
+    build:
+      context: .
+      args:
+        # 国内构建用 daocloud mirror 避免 docker.io 拉取受阻；海外可改回 python:3.12-slim
+        PYTHON_BASE: docker.m.daocloud.io/library/python:3.12-slim
+    container_name: taiwu-app
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      # 覆盖 .env 中的 DB 配置：容器内用服务名连接 compose 内的 mysql
+      DATABASE_URL: ""
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-changeme}
+      DB_NAME: appdb
+      # Qdrant 用服务名
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_HOST: ""
+      # 蓝湖 MCP：容器内已打包 lanhu-mcp+Chromium，启用（LANHU_COOKIE 由 .env 经 env_file 注入）
+      LANHU_MCP_ENABLED: "true"
+    volumes:
+      - taiwu_uploads:/app/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+volumes:
+  taiwu_mysql_data:
+  taiwu_qdrant_data:
+  taiwu_uploads:

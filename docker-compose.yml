@@ -1,0 +1,53 @@
+# taiwu_perf_agent 单服务部署：仅启动 app，连接宿主上已运行的 MySQL(3307)/Qdrant(6333)。
+#
+# 前提：mysql(3307)/qdrant(6333) 已作为独立容器常驻运行（见 docker-services-info.md）。
+# 全新机器（无 mysql/qdrant）请改用 docker-compose.full.yml 一体化部署。
+#
+# 用法：
+#   docker compose up -d --build     # 构建并启动 app 单服务
+#   docker compose logs -f app       # 看应用日志
+#   docker compose down              # 停止 app（mysql/qdrant 不受影响）
+#
+# 连接策略：
+# - 容器内通过 host.docker.internal 访问宿主上已运行的 mysql/qdrant（容器可解析该名；
+#   Docker 守护进程/BuildKit 解析不了，故镜像构建走 daocloud mirror，不走代理）。
+# - extra_hosts 兼容 Linux（host-gateway）；Docker Desktop 上 host.docker.internal 已内置。
+# - 密钥（BAILIAN_API_KEY、DB_PASSWORD、FIRECRAWL_API_KEY、POSTMAN_API_KEY、JMETER_HOME 等）
+#   从项目根 .env 读取（.env 已 gitignore），environment 仅覆盖主机名/端口为 host.docker.internal，
+#   并强制 DATABASE_URL="" 走 DB_*。
+# - 蓝湖 MCP 与通用 MCP（filesystem/sequential-thinking/fetch/firecrawl/bruno/postman/jmeter）均在容器内启用：
+#   前者 Dockerfile 已打包 lanhu-mcp+Chromium；后者 Dockerfile 已预装对应 npm 包，由 taiwu 进程以 stdio 拉起。
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        # 国内构建用 daocloud mirror 避免 docker.io 拉取受阻；海外可改回 python:3.12-slim
+        PYTHON_BASE: docker.m.daocloud.io/library/python:3.12-slim
+    container_name: taiwu-app
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      # 容器内用 host.docker.internal 访问宿主上已运行的 mysql/qdrant
+      DATABASE_URL: ""
+      DB_HOST: host.docker.internal
+      DB_PORT: "3307"
+      DB_NAME: appdb
+      QDRANT_URL: http://host.docker.internal:6333
+      QDRANT_HOST: ""
+      # 通用 MCP：容器内已预装 7 个 MCP server 的 npm 包，由 taiwu 进程以 stdio 拉起（密钥经 env_file 注入）
+      MCP_ENABLED: "true"
+      # 蓝湖 MCP：容器内已打包 lanhu-mcp+Chromium，启用（LANHU_COOKIE 由 .env 经 env_file 注入）
+      LANHU_MCP_ENABLED: "true"
+    extra_hosts:
+      # Linux 兼容：将 host.docker.internal 指向宿主网关；Docker Desktop 上已内置，此行无害
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - taiwu_uploads:/app/data/uploads
+
+volumes:
+  taiwu_uploads:

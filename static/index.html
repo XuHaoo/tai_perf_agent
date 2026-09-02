@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>会话助手</title>
+  <style>
+    :root {
+      --bg: #f5f6f8; --panel: #ffffff; --border: #e3e6ea; --primary: #2f6fed;
+      --text: #1f2329; --muted: #8a9099;
+      --user-bubble: #2f6fed; --user-text: #ffffff;
+      --bot-bubble: #eef1f5; --bot-text: #1f2329;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text);
+      display: flex; height: 100vh; overflow: hidden;
+    }
+    .sidebar {
+      width: 248px; min-width: 248px; background: var(--panel);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    }
+    .sidebar h1 { font-size: 15px; margin: 0; padding: 16px; border-bottom: 1px solid var(--border); }
+    .sidebar .new-chat {
+      margin: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 8px;
+      background: #fafbfc; cursor: pointer; text-align: center; font-size: 13px; color: var(--primary);
+    }
+    .sidebar .new-chat:hover { background: #f0f4ff; }
+    .sidebar .sessions { flex: 1; overflow-y: auto; padding: 0 8px; }
+    .session {
+      display: flex; align-items: center; padding: 9px 10px; border-radius: 8px; font-size: 13px;
+      color: var(--text); cursor: pointer; margin-bottom: 2px;
+    }
+    .session:hover { background: #f0f2f5; }
+    .session.active { background: #e8f0ff; color: var(--primary); }
+    .session .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session .acts { display: none; gap: 2px; flex-shrink: 0; margin-left: 6px; }
+    .session:hover .acts { display: inline-flex; }
+    .session .acts button {
+      border: none; background: transparent; cursor: pointer; font-size: 13px;
+      padding: 0 3px; color: var(--muted); line-height: 1;
+    }
+    .session .acts button:hover { color: var(--primary); }
+    .sidebar .foot { padding: 10px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
+    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .alert {
+      display: none; background: #c0392b; color: #fff; padding: 10px 16px;
+      font-size: 13px; line-height: 1.55;
+    }
+    .alert.show { display: block; }
+    .alert ul { margin: 6px 0 0; padding-left: 18px; }
+    .alert li { margin: 2px 0; }
+    .topbar { padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 14px; font-weight: 600; }
+    .topbar .sub { font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+    .messages { flex: 1; overflow-y: auto; padding: 20px; }
+    .msg { max-width: 760px; margin: 0 auto 14px; display: flex; }
+    .msg.user { justify-content: flex-end; }
+    .msg.bot { justify-content: flex-start; }
+    .bubble { padding: 10px 14px; border-radius: 14px; line-height: 1.6; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+    .msg.user .bubble { background: var(--user-bubble); color: var(--user-text); border-bottom-right-radius: 4px; }
+    .msg.bot .bubble { background: var(--bot-bubble); color: var(--bot-text); border-bottom-left-radius: 4px; }
+    .msg.bot.error .bubble { background: #fdecec; color: #c0392b; }
+    .empty { text-align: center; color: var(--muted); margin-top: 20vh; font-size: 14px; }
+    .composer { border-top: 1px solid var(--border); background: var(--panel); padding: 12px; }
+    .composer .attachments { max-width: 760px; margin: 0 auto 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .composer .row { max-width: 760px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end; }
+    .composer .icon-btn {
+      width: 46px; height: 46px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 10px;
+      background: #fafbfc; cursor: pointer; font-size: 18px; line-height: 1;
+    }
+    .composer .icon-btn:hover { background: #f0f4ff; }
+    .composer textarea {
+      flex: 1; resize: none; height: 46px; padding: 11px 13px; border: 1px solid var(--border);
+      border-radius: 10px; font-size: 14px; font-family: inherit; outline: none; line-height: 1.4;
+    }
+    .composer textarea:focus { border-color: var(--primary); }
+    .composer button.send {
+      padding: 0 20px; border: none; border-radius: 10px; background: var(--primary); color: #fff;
+      font-size: 14px; cursor: pointer; height: 46px;
+    }
+    .composer button.send:disabled { opacity: .5; cursor: not-allowed; }
+    .composer button.send.stop { background: #c0392b; }
+    .composer button.send.stop:hover { background: #a93226; }
+    .composer .options { max-width: 760px; margin: 8px auto 0; }
+    .composer .rag-toggle { font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 5px; }
+    .composer .rag-toggle.disabled { opacity: .55; cursor: not-allowed; }
+    .composer .rag-toggle input { cursor: pointer; }
+    .composer .rag-toggle.disabled input { cursor: not-allowed; }
+    .status { max-width: 760px; margin: 6px auto 0; font-size: 12px; color: var(--muted); min-height: 14px; }
+
+    /* 附件 chip（输入框上方待发送）与气泡内的附件列表 */
+    .chip { display: inline-flex; align-items: center; gap: 6px; background: #eef1f5; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; color: var(--text); }
+    .chip .x { cursor: pointer; color: var(--muted); font-weight: 700; }
+    .chip .x:hover { color: #c0392b; }
+    .att-list { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .att-list a { color: var(--primary); font-size: 12px; text-decoration: none; }
+    .att-list a:hover { text-decoration: underline; }
+    .msg.user .att-list a { color: #fff; }
+
+    .bubble.typing { display: inline-flex; gap: 5px; align-items: center; }
+    .bubble.typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: tw-blink 1.2s infinite both; }
+    .bubble.typing span:nth-child(2) { animation-delay: .2s; }
+    .bubble.typing span:nth-child(3) { animation-delay: .4s; }
+    @keyframes tw-blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+    /* 正在生成中的占位 / 光标指示 */
+    .bubble.pending {
+      min-height: 44px;
+      border: 1px dashed #c7d2e0;
+      background: #f8fafc;
+    }
+    .bubble.pending:empty::before {
+      content: "正在生成回答…";
+      color: var(--muted);
+    }
+    .bubble.streaming::after,
+    .bubble.pending::after {
+      content: "▌";
+      color: var(--primary);
+      margin-left: 2px;
+      animation: cursor-blink 1s step-end infinite;
+    }
+    @keyframes cursor-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    .status.generating { color: var(--primary); font-weight: 500; }
+
+  /* ---- Markdown 渲染样式（美观 / 强可读 / 标题层级） ---- */
+  .bubble.md { white-space: normal; font-size: 14px; line-height: 1.72; }
+  .bubble.md > *:first-child { margin-top: 0; }
+  .bubble.md > *:last-child { margin-bottom: 0; }
+  .bubble.md p { margin: 0 0 11px; }
+  /* 标题层级：字号 / 字重 / 颜色逐级递减，并带分隔装饰 */
+  .bubble.md h1, .bubble.md h2, .bubble.md h3, .bubble.md h4, .bubble.md h5, .bubble.md h6 {
+    margin: 18px 0 10px; line-height: 1.35; font-weight: 700; color: #1f2329;
+  }
+  .bubble.md h1 { font-size: 21px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
+  .bubble.md h2 { font-size: 18px; padding-left: 10px; border-left: 4px solid var(--primary); }
+  .bubble.md h3 { font-size: 16px; }
+  .bubble.md h4 { font-size: 14.5px; color: #4a5160; }
+  .bubble.md h5 { font-size: 13.5px; color: #6a7280; }
+  .bubble.md h6 { font-size: 13px; color: #8a9099; }
+  .bubble.md strong, .bubble.md b { font-weight: 700; color: #14181d; }
+  .bubble.md em { color: #4a5160; }
+  .bubble.md ul, .bubble.md ol { margin: 8px 0 11px; padding-left: 24px; }
+  .bubble.md li { margin: 4px 0; }
+  .bubble.md li::marker { color: var(--primary); }
+  .bubble.md ul ul, .bubble.md ol ol { margin: 4px 0; }
+  .bubble.md a { color: var(--primary); text-decoration: none; border-bottom: 1px solid rgba(47,111,237,.35); word-break: break-all; }
+  .bubble.md a:hover { border-bottom-color: var(--primary); }
+  .bubble.md code { background: rgba(135,131,120,0.15); padding: 1.5px 6px; border-radius: 5px; font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 12.5px; color: #c7254e; }
+  .bubble.md pre { background: #1e1e1e; color: #e6e6e6; padding: 14px 16px; border-radius: 10px; overflow-x: auto; margin: 12px 0; border: 1px solid #2c2c2c; line-height: 1.55; }
+  .bubble.md pre code { background: transparent; padding: 0; color: inherit; font-size: 12.5px; border-radius: 0; }
+  .bubble.md blockquote { margin: 12px 0; padding: 8px 14px; border-left: 4px solid var(--primary); background: rgba(47,111,237,.06); color: #4a5160; border-radius: 0 8px 8px 0; }
+  .bubble.md table { border-collapse: collapse; margin: 12px 0; font-size: 13px; width: 100%; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); }
+  .bubble.md th, .bubble.md td { border: none; padding: 7px 11px; text-align: left; }
+  .bubble.md th { background: #eef2f8; font-weight: 600; color: #2c3440; }
+  .bubble.md tbody tr:nth-child(even) { background: rgba(135,131,120,0.06); }
+  .bubble.md hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  .bubble.md img { max-width: 100%; border-radius: 8px; margin: 6px 0; }
+  .bubble.md mark { background: #fff3a3; padding: 0 2px; border-radius: 3px; }
+  .bubble.md kbd { background: #f3f5f8; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; font-family: monospace; font-size: 12px; }
+  /* 机器人消息内的「重新回答」按钮 */
+  .regen-btn {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 3px 10px;
+    font-size: 12px; color: var(--primary); background: rgba(47,111,237,.08);
+    border: 1px solid rgba(47,111,237,.25); border-radius: 7px; cursor: pointer; line-height: 1.4;
+  }
+  .regen-btn:hover { background: rgba(47,111,237,.16); }
+  </style>
+  <script src="/vendor/marked.min.js"></script>
+  <script src="/vendor/purify.min.js"></script>
+  <script>if (window.marked) { marked.setOptions({ breaks: true, gfm: true }); }</script>
+</head>
+<body>
+  <aside class="sidebar">
+    <h1>会话助手</h1>
+    <div class="new-chat" id="newChat">+ 新建会话</div>
+    <div class="sessions" id="sessions"></div>
+    <div class="foot" id="foot">加载中…</div>
+  </aside>
+
+  <main class="main">
+    <div class="alert" id="alert"></div>
+    <div class="topbar" id="topbar"><div id="topTitle">未选择会话</div><div class="sub" id="topSub"></div></div>
+    <div class="messages" id="messages"><div class="empty" id="empty">在左侧选择或新建一个会话开始对话 👋</div></div>
+    <div class="composer">
+      <div class="attachments" id="attachments"></div>
+      <div class="row">
+        <button class="icon-btn" id="attachBtn" title="上传附件">📎</button>
+        <textarea id="input" placeholder="输入消息，Enter 发送，Shift+Enter 换行；可附加文件"></textarea>
+        <button class="send" id="send">发送</button>
+        <button class="send stop" id="stopBtn" hidden title="停止生成（暂停当前回复）">⏹ 停止</button>
+      </div>
+      <input type="file" id="fileInput" multiple hidden />
+      <div class="options">
+        <label class="rag-toggle" id="ragWrap" title="勾选后本轮对话将检索知识库（需服务端已启用 RAG）">
+          <input type="checkbox" id="rag" />
+          <span>启用 RAG 检索增强</span>
+        </label>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const messagesEl = $("messages"), emptyEl = $("empty"), statusEl = $("status"), inputEl = $("input"), sendBtn = $("send");
+    // 持久化「当前会话」，刷新后停留在同一会话
+    const STORAGE_KEY = "taiwu_active_conversation";
+
+    let sessions = [];     // [{id, title, created_at}]
+    let activeId = null;   // 当前打开的会话 ID
+    let messages = [];     // 当前会话的消息 [{role, content, status, attachments}]
+    let welcomeMessage = "";  // 后台自定义的欢迎语（空会话时展示）
+    let pendingAttachments = [];   // 已上传待发送的附件 [{id, filename}]
+
+    // 流式控制状态
+    let currentCtrl = null;         // 当前流式请求的 AbortController（「停止」按钮中止用）
+    let currentAssistantId = null;  // 当前正在生成的 assistant 消息 id（从首包 aid 注释提取）
+    let isStreaming = false;        // 是否正在流式生成（用于禁用发送/回车）
+    let isStopping = false;         // 是否正在停止生成（防止点击停止后立即发送导致上下文错位）
+    let detached = false;           // 切走会话时置位：仅断开本地读取，不终止后台生成
+    let pollTimer = null;           // 刷新/切回后恢复轮询的定时器
+
+    // ---------- 数据层（服务端持久化）----------
+    async function apiList() {
+      const r = await fetch("/api/conversations"); const d = await r.json(); return d;
+    }
+    async function apiCreate() {
+      const r = await fetch("/api/conversations", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      return r.json();
+    }
+    async function apiDetail(id) {
+      const r = await fetch("/api/conversations/" + id); return r.json();
+    }
+    async function apiRename(id, title) {
+      const r = await fetch("/api/conversations/" + id, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || ("HTTP " + r.status)); }
+      return r.json();
+    }
+    async function apiDelete(id) {
+      const r = await fetch("/api/conversations/" + id, { method: "DELETE" });
+      if (r.status !== 204) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || ("HTTP " + r.status)); }
+    }
+    async function apiUpload(file) {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch("/api/upload", { method: "POST", body: fd });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || ("HTTP " + r.status)); }
+      return r.json();   // {id, filename, size, content_type, is_text, text}
+    }
+    async function apiGetSettings() {
+      const r = await fetch("/api/settings");
+      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || ("HTTP " + r.status)); }
+      return r.json();   // {welcome_message}
+    }
+
+    // ---------- 启动自检：未连库 / 模型未加载 时给出明确红字 ----------
+    async function safeGet(path) {
+      try {
+        const r = await fetch(path);
+        return r.ok ? await r.json() : { ok: false, error: "HTTP " + r.status };
+      } catch (e) {
+        return { ok: false, error: "后端服务不可达（" + (e && e.message ? e.message : e) + "）" };
+      }
+    }
+    async function selfCheck() {
+      const [llm, db] = await Promise.all([
+        safeGet("/api/health/llm"), safeGet("/api/health/db"),
+      ]);
+      const problems = [];
+      if (!llm.ok) problems.push("模型未就绪：" + (llm.error || "未知") + "（请确认百炼 API Key 有效、模型可用，且网络可访问 DashScope）");
+      if (!db.ok) problems.push("数据库未连接：" + (db.error || "未知"));
+      const backendDown = (!llm.ok && /不可达/.test(llm.error || "")) || (!db.ok && /不可达/.test(db.error || ""));
+      $("foot").textContent = backendDown
+        ? "后端未连接"
+        : (llm.ok ? "模型正常" : "模型异常") + " | " + (db.ok ? "数据库正常" : "数据库异常");
+
+      const alert = $("alert");
+      if (problems.length) {
+        alert.innerHTML = "启动自检未通过：<ul><li>" + problems.join("</li><li>") + "</li></ul>";
+        alert.classList.add("show");
+      } else {
+        alert.classList.remove("show");
+      }
+    }
+
+    // ---------- 元信息（provider / model / RAG 可用性）----------
+    fetch("/api").then(r => r.json()).then(d => {
+      $("foot").textContent = `provider: ${d.provider} | model: ${d.model}`;
+      if (!d.rag_enabled) {
+        const hint = document.createElement("span");
+        hint.textContent = "（服务端未启用，勾选后会提示如何开启）";
+        hint.style.color = "var(--muted)";
+        hint.style.marginLeft = "6px";
+        $("ragWrap").appendChild(hint);
+        $("ragWrap").title = "服务端未启用 RAG。勾选后发送会提示：请在 .env 设置 RAG_ENABLED=true 并配置 EMBEDDING_MODEL";
+      }
+      selfCheck();
+    }).catch(() => {
+      $("foot").textContent = "未连接";
+      selfCheck();
+    });
+
+    // ---------- 附件 UI ----------
+    function renderAttachments() {
+      const box = $("attachments"); box.innerHTML = "";
+      pendingAttachments.forEach((a, i) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.appendChild(document.createTextNode("📎 " + a.filename));
+        const x = document.createElement("span");
+        x.className = "x"; x.textContent = "×"; x.title = "移除";
+        x.onclick = () => { pendingAttachments.splice(i, 1); renderAttachments(); };
+        chip.appendChild(x);
+        box.appendChild(chip);
+      });
+    }
+    function attachmentListEl(atts) {
+      if (!atts || !atts.length) return null;
+      const list = document.createElement("div");
+      list.className = "att-list";
+      atts.forEach(a => {
+        const link = document.createElement("a");
+        link.href = "/api/upload/" + a.id;
+        link.textContent = "📎 " + a.filename;
+        link.target = "_blank"; link.rel = "noopener";
+        list.appendChild(link);
+      });
+      return list;
+    }
+
+    // ---------- 渲染 ----------
+    function renderSessions() {
+      const box = $("sessions"); box.innerHTML = "";
+      sessions.forEach(s => {
+        const d = document.createElement("div");
+        d.className = "session" + (s.id === activeId ? " active" : "");
+        const title = document.createElement("span");
+        title.className = "title"; title.textContent = s.title || "新会话";
+        title.onclick = () => openSession(s.id);
+        const acts = document.createElement("span");
+        acts.className = "acts";
+        const bRename = document.createElement("button");
+        bRename.textContent = "✎"; bRename.title = "重命名";
+        bRename.onclick = (e) => { e.stopPropagation(); renameSession(s.id); };
+        const bDel = document.createElement("button");
+        bDel.textContent = "🗑"; bDel.title = "删除";
+        bDel.onclick = (e) => { e.stopPropagation(); deleteSession(s.id); };
+        acts.appendChild(bRename); acts.appendChild(bDel);
+        d.appendChild(title); d.appendChild(acts);
+        box.appendChild(d);
+      });
+    }
+    function renderMessages() {
+      messagesEl.querySelectorAll(".msg").forEach(e => e.remove());
+      if (messages && messages.length) {
+        emptyEl.style.display = "none";
+        messages.forEach(m => appendBubble(m.role, m.content, m.attachments || [], false, m.status === "error", m.id, m.status));
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      } else if (welcomeMessage && welcomeMessage.trim()) {
+        // 空会话：展示后台自定义的欢迎语（仅展示，不写入历史，不绑定「重新回答」）
+        emptyEl.style.display = "none";
+        appendBubble("bot", welcomeMessage, [], false, false, null);
+        messagesEl.scrollTop = 0;
+      } else {
+        emptyEl.style.display = "block";
+      }
+    }
+    function renderMarkdown(src) {
+      try {
+        const raw = marked.parse(src || "");
+        return window.DOMPurify ? DOMPurify.sanitize(raw) : raw;
+      } catch (e) {
+        const d = document.createElement("div"); d.textContent = src || ""; return d.innerHTML;
+      }
+    }
+    function appendBubble(role, text, atts, scroll = true, isError = false, mid = null, status = null) {
+      const isBot = (role === "bot" || role === "assistant");
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + (role === "user" ? "user" : "bot") + (isError ? " error" : "");
+      if (mid != null) { wrap.dataset.mid = String(mid); wrap.id = "msg-" + mid; }
+      const b = document.createElement("div");
+      let cls = "bubble" + (isBot ? " md" : "");
+      const isPending = (status === "pending");
+      if (isPending) cls += " pending streaming";
+      b.className = cls;
+      if (isBot) {
+        if (isPending && (!text || !text.trim())) b.textContent = "正在生成回答…";
+        else b.innerHTML = renderMarkdown(text);
+      } else {
+        b.textContent = text;
+      }
+      const list = attachmentListEl(atts);
+      if (list) b.appendChild(list);
+      if (isBot && mid != null && !isError && !isPending) attachRegen(b, mid);
+      wrap.appendChild(b); messagesEl.appendChild(wrap);
+      if (scroll) messagesEl.scrollTop = messagesEl.scrollHeight;
+      return b;
+    }
+    // 给某条 bot 气泡绑定「重新回答」按钮（点击后用其上一条 user 消息重发）
+    function attachRegen(bubble, mid) {
+      const btn = document.createElement("button");
+      btn.className = "regen-btn"; btn.textContent = "↻ 重新回答";
+      btn.title = "基于上一条用户消息重新生成回答";
+      btn.onclick = () => regenerate(mid);
+      bubble.appendChild(btn);
+    }
+    async function regenerate(mid) {
+      if (isStreaming) return;
+      const idx = messages.findIndex(m => m.id === mid && m.role === "assistant");
+      if (idx < 0) return;
+      let userMsg = null;
+      for (let i = idx - 1; i >= 0; i--) {
+        if (messages[i].role === "user") { userMsg = messages[i]; break; }
+      }
+      if (!userMsg) { alert("找不到对应的用户消息，无法重新回答"); return; }
+      const oldWrap = document.getElementById("msg-" + mid);
+      if (oldWrap) oldWrap.remove();
+      messages.splice(idx, 1);
+      const typing = createTypingBubble();
+      await runStream({ content: userMsg.content, attachments: userMsg.attachments || [], bubble: typing, regenerateAssistantId: mid });
+    }
+    function createTypingBubble() {
+      const wrap = document.createElement("div"); wrap.className = "msg bot";
+      const b = document.createElement("div"); b.className = "bubble typing";
+      b.innerHTML = "<span></span><span></span><span></span>";
+      wrap.appendChild(b); messagesEl.appendChild(wrap);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return b;
+    }
+
+    // ---------- 会话操作 ----------
+    async function refreshList(selectId) {
+      const [list, st] = await Promise.all([
+        apiList(),
+        apiGetSettings().catch(() => ({ welcome_message: "" })),   // 拉取欢迎语（失败不阻断列表加载）
+      ]);
+      sessions = list;
+      if (st && st.welcome_message) welcomeMessage = st.welcome_message;
+      renderSessions();
+      if (selectId != null) {
+        activeId = selectId;
+      } else {
+        // 刷新后优先恢复上次打开的会话；否则回落到最新一条
+        const saved = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10);
+        if (saved && sessions.some(s => s.id === saved)) activeId = saved;
+        else if (sessions.length) activeId = sessions[0].id;
+        else activeId = null;
+      }
+      if (activeId != null) await openSession(activeId, true);
+      else { messages = []; renderMessages(); $("topTitle").textContent = "未选择会话"; $("topSub").textContent = ""; }
+    }
+    async function openSession(id, keepList) {
+      // 若正在「实时」生成的是「其它」会话，切走时仅断开本地读取，不终止后台生成（满足「切换不中断」）
+      if (isStreaming && currentCtrl && activeId != null && activeId !== id) {
+        detached = true;
+        currentCtrl.abort();
+      }
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      // 重置流式 UI（新打开的会话默认非生成态；若确为 pending 会由 resumeIfStreaming 重新置位）
+      isStreaming = false; currentAssistantId = null;
+      stopBtn.hidden = true; sendBtn.disabled = false;
+      activeId = id;
+      localStorage.setItem(STORAGE_KEY, String(id));   // 记录当前会话，刷新后停留
+      pendingAttachments = []; renderAttachments();
+      if (!keepList) renderSessions();
+      const d = await apiDetail(id);
+      messages = (d.messages || []).map(m => ({
+        id: m.id, role: m.role, content: m.content, status: m.status, attachments: m.attachments || [],
+      }));
+      $("topTitle").textContent = d.title || "新会话";
+      $("topSub").textContent = `${d.messages ? d.messages.length : 0} 条消息`;
+      renderMessages();
+      // 若切回/刷新后该会话仍在生成（pending），恢复展示并轮询直至完成
+      resumeIfStreaming(id);
+    }
+    async function newSession() {
+      pendingAttachments = []; renderAttachments();
+      const c = await apiCreate();
+      sessions.unshift(c); activeId = c.id;
+      localStorage.setItem(STORAGE_KEY, String(c.id));
+      renderSessions();
+      messages = []; $("topTitle").textContent = c.title; $("topSub").textContent = "";
+      renderMessages(); inputEl.focus();
+    }
+    async function renameSession(id) {
+      const s = sessions.find(x => x.id === id);
+      const name = prompt("重命名会话：", s ? s.title : "");
+      if (name == null) return;
+      const t = name.trim();
+      if (!t) { alert("标题不能为空"); return; }
+      try {
+        const c = await apiRename(id, t);
+        if (s) s.title = c.title;
+        renderSessions();
+        if (activeId === id) $("topTitle").textContent = c.title;
+      } catch (e) {
+        alert("重命名失败：" + e.message);
+      }
+    }
+    async function deleteSession(id) {
+      const s = sessions.find(x => x.id === id);
+      if (!confirm("确定删除会话「" + (s ? s.title : id) + "」？其全部消息将一并删除，且不可恢复。")) return;
+      try {
+        await apiDelete(id);
+        sessions = sessions.filter(x => x.id !== id);
+        renderSessions();
+        if (activeId === id) {
+          activeId = null; localStorage.removeItem(STORAGE_KEY);
+          messages = []; pendingAttachments = []; renderAttachments();
+          renderMessages(); $("topTitle").textContent = "未选择会话"; $("topSub").textContent = "";
+        }
+      } catch (e) {
+        alert("删除失败：" + e.message);
+      }
+    }
+
+    // ---------- 附件选择 / 上传 ----------
+    $("attachBtn").onclick = () => $("fileInput").click();
+    $("fileInput").onchange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = "";  // 允许重复选同一文件
+      for (const f of files) {
+        statusEl.textContent = "上传附件中：" + f.name;
+        try {
+          const meta = await apiUpload(f);
+          pendingAttachments.push({ id: meta.id, filename: meta.filename });
+          renderAttachments();
+          statusEl.textContent = "已添加附件：" + meta.filename + (meta.is_text ? "（文本已可送入模型）" : "（模型暂不能直接读取，仅记录）");
+        } catch (err) {
+          statusEl.textContent = "附件上传失败：" + (err && err.message ? err.message : err);
+        }
+      }
+    };
+
+    // ---------- 发送 ----------
+    // 没有活动会话时先自动新建，避免「点了发送没反应」（activeId 为空时静默 return）
+    async function ensureSession() {
+      if (activeId != null) return;
+      const c = await apiCreate();
+      sessions.unshift(c); activeId = c.id;
+      localStorage.setItem(STORAGE_KEY, String(c.id));
+      messages = []; $("topTitle").textContent = c.title || "新会话"; $("topSub").textContent = "";
+      renderSessions(); renderMessages();
+    }
+
+    async function send() {
+      const text = inputEl.value.trim();
+      if (!text && pendingAttachments.length === 0) return;   // 既无文字也无附件
+      if (isStreaming || isStopping) return;                  // 生成中或停止中禁止发送，避免后端仍见 pending assistant
+      // 蓝湖链接提示：仅用于前端状态展示；是否调用蓝湖工具完全由后端自动识别
+      // （消息含蓝湖链接/关键字即触发），无需在页面勾选或前端自动勾选。
+      const autoLanhu = /lanhuapp\.com/i.test(text) || /蓝湖/.test(text) || /\blanhu\b/i.test(text)
+        || pendingAttachments.some(a => /lanhuapp\.com/i.test(a.filename || "") || /蓝湖/.test(a.filename || ""));
+      statusEl.textContent = autoLanhu ? "已识别蓝湖链接，正在解析…" : "正在连接…";
+
+      // 没有会话先创建（异常时给出明确提示，而不是静默无响应）
+      try {
+        await ensureSession();
+      } catch (e) {
+        statusEl.textContent = "调用失败";
+        appendBubble("bot", "⚠️ 创建会话失败：" + e.message, [], true, true);
+        messages.push({ role: "assistant", content: "⚠️ 创建会话失败：" + e.message, status: "error" });
+        return;
+      }
+
+      // 本次要发送的附件（发送后清空待发送区）
+      const sendAtts = pendingAttachments.slice();
+
+      // 本地先渲染用户消息（含附件链接）+ 思考气泡
+      messages.push({ role: "user", content: text, attachments: sendAtts });
+      appendBubble("user", text, sendAtts);
+      if (messages.length === 1) {
+        const s = sessions.find(x => x.id === activeId);
+        const seed = text || (sendAtts[0] && sendAtts[0].filename) || "";
+        if (s && seed) { s.title = seed.slice(0, 20); renderSessions(); }
+      }
+      inputEl.value = ""; pendingAttachments = []; renderAttachments();
+      statusEl.textContent = autoLanhu ? "已识别蓝湖链接，正在解析…" : "思考中…";
+      const typing = createTypingBubble();
+      await runStream({ content: text, attachments: sendAtts, bubble: typing });
+    }
+
+    // 流式生成：所有发送/重新回答共用。支持中途「停止」（保留已生成部分）。
+    async function runStream(opts) {
+      const { content, attachments, bubble, regenerateAssistantId } = opts;
+      isStreaming = true; currentAssistantId = null;
+      sendBtn.disabled = true; stopBtn.hidden = false; statusEl.classList.add("generating");
+      const ctrl = new AbortController(); currentCtrl = ctrl;
+      const timer = setTimeout(() => ctrl.abort(new Error("请求超时：模型可能不可达，请检查网络与百炼 API Key")), 150000);
+      let full = ""; let started = false;
+
+      const finish = () => {
+        clearTimeout(timer); isStreaming = false; stopBtn.hidden = true; sendBtn.disabled = false; currentCtrl = null;
+        statusEl.classList.remove("generating");
+      };
+      try {
+        const resp = await fetch("/api/chat", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversation_id: activeId,
+            content: content,
+            use_rag: $("rag").checked,
+            attachments: (attachments || []).map(a => ({ id: a.id, filename: a.filename })),
+            regenerate_assistant_id: regenerateAssistantId ?? null,
+          }),
+          signal: ctrl.signal,
+        });
+        if (resp.status === 503) {
+          const e = await resp.json().catch(() => ({}));
+          throw new Error(e.detail || "会话不可用，无法连接模型");
+        }
+        if (!resp.ok) {
+          const e = await resp.json().catch(() => ({}));
+          throw new Error(e.detail || ("HTTP " + resp.status));
+        }
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          let piece = decoder.decode(value, { stream: true });
+          if (!piece) continue;
+          // 剥离首包助手消息 id 注释（<!--aid:N-->），用于定位/持久化消息
+          const am = piece.match(/<!--aid:(\d+)-->/);
+          if (am) { currentAssistantId = parseInt(am[1], 10); piece = piece.replace(/<!--aid:\d+-->\s*/, ""); }
+          if (!piece) continue;
+          if (!started) { started = true; bubble.className = "bubble md streaming"; bubble.innerHTML = ""; }
+          full += piece; bubble.innerHTML = renderMarkdown(full); messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+        if (!started) { bubble.className = "bubble md"; bubble.innerHTML = renderMarkdown(full || "（无回复）"); }
+        const mid = currentAssistantId;
+        messages.push({ id: mid, role: "assistant", content: full, status: "success" });
+        bubble.classList.remove("streaming");
+        if (mid != null) { bubble.parentElement.dataset.mid = String(mid); bubble.parentElement.id = "msg-" + mid; attachRegen(bubble, mid); }
+        await refreshMeta();
+        statusEl.textContent = "已回复";
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          if (detached) { detached = false; return; }   // 切走会话：后台生成继续，本地不处理、不落库
+          // 用户点击「停止」或请求超时：
+          // 只要已拿到助手消息 id（首包 aid 已到达），就把当前内容（可能为空）持久化为最终回答，
+          // 避免出现悬挂的 pending 气泡；完全没拿到 id（连接尚未建立）才记为已取消。
+          const mid = currentAssistantId;
+          if (mid != null) {
+            const text = full.length ? full : "（已停止生成）";
+            messages.push({ id: mid, role: "assistant", content: text, status: "success" });
+            bubble.parentElement.dataset.mid = String(mid); bubble.parentElement.id = "msg-" + mid;
+            bubble.className = "bubble md"; bubble.classList.remove("streaming");
+            bubble.innerHTML = renderMarkdown(text);
+            attachRegen(bubble, mid);
+            // 服务端 /stop 已把部分内容写 success；此处再 PATCH 一次确保本地内容落库（幂等，失败忽略）。
+            try {
+              await fetch(`/api/conversations/${activeId}/messages/${mid}`, {
+                method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ content: text, status: "success" }),
+              });
+            } catch (e) { /* 忽略 */ }
+            statusEl.textContent = "已停止生成";
+          } else {
+            bubble.className = "bubble"; bubble.classList.remove("streaming");
+            bubble.textContent = "（已取消）";
+            messages.push({ role: "assistant", content: "（已取消）", status: "error" });
+            statusEl.textContent = "调用失败";
+          }
+          finish();
+          return;
+        }
+        const msg = (err && err.message) ? err.message : String(err);
+        bubble.className = "bubble"; bubble.classList.remove("streaming");
+        bubble.textContent = "⚠️ " + msg;
+        messages.push({ role: "assistant", content: "⚠️ " + msg, status: "error" });
+        statusEl.textContent = "调用失败";
+      } finally {
+        finish();
+      }
+    }
+
+    // 停止当前生成：通知服务端终止后台任务（幂等），并中断本地读取；服务端会把部分内容写库。
+    async function stopStream() {
+      if (isStopping) return;
+      isStopping = true; sendBtn.disabled = true;
+      const mid = currentAssistantId;
+      try {
+        if (currentCtrl) currentCtrl.abort();
+        if (mid != null) {
+          await fetch(`/api/chat/${mid}/stop`, { method: "POST" });
+        }
+      } catch (e) { /* 忽略 */ }
+      // 短暂等待，确保服务端已把 pending assistant 标记为 success/error 后再放开发送
+      await new Promise(r => setTimeout(r, 300));
+      isStopping = false;
+      if (!isStreaming) sendBtn.disabled = false;
+    }
+
+    // 更新某条消息气泡的展示内容（轮询恢复时使用；DOM 不存在时静默跳过，切走场景安全）
+    function updateBubble(mid, content) {
+      const wrap = document.getElementById("msg-" + mid);
+      if (!wrap) return;
+      const b = wrap.querySelector(".bubble");
+      if (!b) return;
+      b.className = "bubble md pending streaming";
+      if (!content || !content.trim()) b.textContent = "正在生成回答…";
+      else b.innerHTML = renderMarkdown(content);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    // 切回 / 刷新后，若会话仍在生成（pending），恢复展示并轮询直至完成或停止
+    async function resumeIfStreaming(cid) {
+      try {
+        const d = await apiDetail(cid);
+        const msgs = d.messages || [];
+        const last = msgs[msgs.length - 1];
+        if (last && last.role === "assistant" && last.status === "pending") {
+          isStreaming = true; currentAssistantId = last.id;
+          stopBtn.hidden = false; sendBtn.disabled = true;
+          statusEl.textContent = "生成中…（可点停止）"; statusEl.classList.add("generating");
+          pollLoop(cid, last.id);
+        }
+      } catch (e) { /* 忽略 */ }
+    }
+    function pollLoop(cid, mid) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        try {
+          const d = await apiDetail(cid);
+          const m = (d.messages || []).find(x => x.id === mid);
+          if (!m || m.status !== "pending") {
+            clearInterval(pollTimer); pollTimer = null;
+            if (m) {
+              const entry = messages.find(x => x.id === mid);
+              if (entry) { entry.content = m.content; entry.status = m.status; }
+            }
+            isStreaming = false; currentAssistantId = null;
+            stopBtn.hidden = true; sendBtn.disabled = false;
+            statusEl.classList.remove("generating");
+            renderMessages();
+            await refreshMeta();
+            return;
+          }
+          updateBubble(mid, m.content);
+        } catch (e) { clearInterval(pollTimer); pollTimer = null; }
+      }, 1000);
+    }
+
+    // 刷新顶栏会话标题/消息数
+    async function refreshMeta() {
+      try {
+        const d = await apiDetail(activeId);
+        const s = sessions.find(x => x.id === activeId); if (s) s.title = d.title;
+        $("topTitle").textContent = d.title; $("topSub").textContent = `${d.messages.length} 条消息`;
+        renderSessions();
+      } catch (e) { /* 忽略 */ }
+    }
+
+    // ---------- 初始化：刷新后从历史恢复 ----------
+    refreshList().catch(() => { $("foot").textContent = "后端未连接"; });
+
+    sendBtn.onclick = send;
+    stopBtn.onclick = stopStream;
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!isStreaming) send(); }
+    });
+    $("newChat").onclick = newSession;
+  </script>
+</body>
+</html>
