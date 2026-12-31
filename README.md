@@ -1,4 +1,4 @@
-# taiwu_perf_agent
+# tai_perf_agent
 
 轻量级 Web 聊天助手：浏览器打开即可与阿里云百炼（DashScope，OpenAI 兼容）模型对话，支持多会话、MySQL 8 持久化、可选 RAG 检索增强、附件上传，以及可选的通用 MCP 工具调用与蓝湖（Lanhu）设计协作工具。
 
